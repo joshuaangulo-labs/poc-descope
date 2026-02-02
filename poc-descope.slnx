@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AdminApp/AdminApp.csproj" />
+    <Project Path="src/BeneficiaryApp/BeneficiaryApp.csproj" />
+    <Project Path="src/CreatorApp/CreatorApp.csproj" />
+    <Project Path="src/Shared/Shared.csproj" />
+  </Folder>
+</Solution>

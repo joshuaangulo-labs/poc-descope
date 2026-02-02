@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legacy Gifts - Sign In</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Legacy Gifts</h1>
+        <p class="subtitle">Sign in to continue</p>
+
+        <div id="descope-login"></div>
+        <div id="status" style="display:none;"></div>
+    </div>
+
+    <script src="https://unpkg.com/@descope/web-component@latest/dist/index.js"></script>
+    <script src="https://unpkg.com/@descope/web-js-sdk@latest/dist/index.umd.js"></script>
+    <script>
+        // ──────────────────────────────────────────────
+        // CONFIGURATION - Replace with your Descope values
+        // ──────────────────────────────────────────────
+        const PROJECT_ID = 'YOUR_PROJECT_ID';
+        const FLOW_ID = 'sign-up-or-in';
+
+        // Role -> app URL mapping (localhost ports for POC)
+        const ROLE_ROUTES = {
+            'admin':       'https://localhost:5031',
+            'creator':     'https://localhost:5011',
+            'beneficiary': 'https://localhost:5021'
+        };
+
+        // Priority order when a user has multiple roles
+        const ROLE_PRIORITY = ['admin', 'creator', 'beneficiary'];
+
+        // ──────────────────────────────────────────────
+
+        const sdk = Descope({ projectId: PROJECT_ID, persistTokens: true, autoRefresh: true });
+
+        // Check if already authenticated
+        const existingToken = sdk.getSessionToken();
+        if (existingToken && !sdk.isJwtExpired(existingToken)) {
+            routeByToken(existingToken);
+        } else {
+            showLogin();
+        }
+
+        function showLogin() {
+            const container = document.getElementById('descope-login');
+            container.innerHTML = `<descope-wc project-id="${PROJECT_ID}" flow-id="${FLOW_ID}"></descope-wc>`;
+
+            const wc = document.querySelector('descope-wc');
+            wc.addEventListener('success', async (e) => {
+                showStatus('Authenticated. Redirecting...');
+                // Refresh to ensure we have the latest session token
+                await sdk.refresh();
+                const sessionToken = sdk.getSessionToken();
+                if (sessionToken) {
+                    routeByToken(sessionToken);
+                } else {
+                    showStatus('Authentication succeeded but no session token received.');
+                }
+            });
+
+            wc.addEventListener('error', (e) => {
+                console.error('Auth error:', e.detail);
+                showStatus('Authentication failed. Please try again.');
+            });
+        }
+
+        function routeByToken(jwt) {
+            const payload = parseJwt(jwt);
+            const roles = payload.roles || [];
+
+            const targetRole = ROLE_PRIORITY.find(r => roles.includes(r));
+            if (!targetRole) {
+                showStatus('No recognized role assigned to your account. Contact an administrator.');
+                return;
+            }
+
+            const targetUrl = ROLE_ROUTES[targetRole];
+            // Pass token via URL fragment (never sent to server in HTTP request)
+            window.location.href = `${targetUrl}/auth/callback#token=${jwt}`;
+        }
+
+        function parseJwt(token) {
+            const base64Url = token.split('.')[1];
+            const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+            const jsonPayload = decodeURIComponent(
+                atob(base64).split('').map(c =>
+                    '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
+                ).join('')
+            );
+            return JSON.parse(jsonPayload);
+        }
+
+        function showStatus(message) {
+            const el = document.getElementById('status');
+            el.style.display = 'block';
+            el.textContent = message;
+            document.getElementById('descope-login').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
